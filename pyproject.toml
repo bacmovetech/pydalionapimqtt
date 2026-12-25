@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pydalionapimqtt"
+dynamic = ["version"]
+description = "Python library for the MQTT interface of the DALION DALI gateway"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Technologies BACMOVE Inc." }]
+requires-python = ">=3.12"
+dependencies = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Home Automation",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[project.urls]
+Homepage = "https://github.com/bacmovetech/pydalionapimqtt"
+Issues = "https://github.com/bacmovetech/pydalionapimqtt/issues"
+
+[tool.hatch.version]
+path = "src/pydalionapimqtt/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pydalionapimqtt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL"]
+ignore = ["PLR0911", "PLR0912", "PLR2004", "PLR0913"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src"]
