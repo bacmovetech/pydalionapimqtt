@@ -2,6 +2,14 @@
 
 from .const import BRIGHTNESS_SCALE, DEFAULT_BASE_PREFIX, DISCOVERY_TOPIC
 from .device import Dalion, DalionUpdate, UpdateType
+from .entities import (
+    DalionBinarySensor,
+    DalionButton,
+    DalionCommander,
+    DalionEntity,
+    DalionIlluminanceSensor,
+    DalionLight,
+)
 from .payloads import (
     DeviceInfo,
     EntityConfig,
@@ -29,6 +37,12 @@ __all__ = [
     "DEFAULT_BASE_PREFIX",
     "DISCOVERY_TOPIC",
     "Dalion",
+    "DalionBinarySensor",
+    "DalionButton",
+    "DalionCommander",
+    "DalionEntity",
+    "DalionIlluminanceSensor",
+    "DalionLight",
     "DalionUpdate",
     "DeviceInfo",
     "EntityConfig",

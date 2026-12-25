@@ -40,7 +40,7 @@ read them.
 ## Usage
 
 ```python
-from pydalionapimqtt import Dalion, LightCommand, UpdateType, lamp
+from pydalionapimqtt import Dalion, DalionLight, UpdateType, lamp
 
 
 async def publish(topic: str, payload: str, qos: int, retain: bool) -> None: ...
@@ -52,14 +52,25 @@ dalion = Dalion("dalion/1241000009", "1241000009", publish, subscribe, unsubscri
 
 
 def on_update(update):
-    if update.type is UpdateType.STATE:
-        print(update.ref.key, update.value)
+    if update.type is UpdateType.ADDED:
+        print("new entity:", update.value)  # DalionLight, DalionCommander...
 
 
 dalion.add_listener(on_update)
 await dalion.start()
-await dalion.async_set_light(lamp(1, 0), LightCommand(on=True, brightness=750))
+
+for light in dalion.lights:
+    print(light.name, light.is_on, light.brightness)
+
+light = dalion.get(lamp(1, 0))
+await light.async_turn_on(brightness=750)
+await dalion.commanders[0].async_start()
 ```
+
+Entity objects: `DalionLight` (lamps, groups, channels), `DalionBinarySensor`
+(lamp failures, occupancy), `DalionIlluminanceSensor`, `DalionButton` (push
+button events) and `DalionCommander`. Each has `name`, `key`, `unique_id`,
+`available` and `add_listener()` for its own changes.
 
 Entity names, colour temperature ranges and DALI scenes come from the
 descriptions on `<base>/config/<key>` (see above).

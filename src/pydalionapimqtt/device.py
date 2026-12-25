@@ -14,6 +14,15 @@ from enum import StrEnum
 from typing import Any
 
 from .const import OFF, OFFLINE, ON, ONLINE
+from .entities import (
+    DalionBinarySensor,
+    DalionButton,
+    DalionCommander,
+    DalionEntity,
+    DalionIlluminanceSensor,
+    DalionLight,
+    create_entity,
+)
 from .payloads import (
     DeviceInfo,
     EntityConfig,
@@ -48,6 +57,7 @@ class UpdateType(StrEnum):
 
     INFO = "info"
     AVAILABILITY = "availability"
+    ADDED = "added"
     STATE = "state"
     EVENT = "event"
     CONFIG = "config"
@@ -59,8 +69,9 @@ class DalionUpdate:
     """A change, given to the listeners.
 
     ``value`` is the new state (STATE), the event type (EVENT), the
-    :class:`EntityConfig` (CONFIG), the :class:`DeviceInfo` (INFO) or the
-    availability (AVAILABILITY).
+    :class:`EntityConfig` (CONFIG), the :class:`DeviceInfo` (INFO), the
+    availability (AVAILABILITY) or the new entity object (ADDED, sent before
+    the first state, description or event of the entity).
     """
 
     type: UpdateType
@@ -103,6 +114,7 @@ class Dalion:
         self.available: bool | None = None
         self.states: dict[EntityRef, EntityValue] = {}
         self.configs: dict[EntityRef, EntityConfig] = {}
+        self._entities: dict[EntityRef, DalionEntity] = {}
 
     @property
     def node_id(self) -> str:
@@ -111,8 +123,37 @@ class Dalion:
 
     @property
     def entities(self) -> set[EntityRef]:
-        """Entities seen so far (with a state or a config)."""
-        return set(self.states) | set(self.configs)
+        """References of the entities seen so far."""
+        return set(self._entities)
+
+    def get(self, ref: EntityRef) -> DalionEntity | None:
+        """Return the entity object of a reference, None if not seen."""
+        return self._entities.get(ref)
+
+    @property
+    def lights(self) -> list[DalionLight]:
+        """Lamps, groups and channels."""
+        return [e for e in self._entities.values() if isinstance(e, DalionLight)]
+
+    @property
+    def binary_sensors(self) -> list[DalionBinarySensor]:
+        """Lamp failures and occupancy sensors."""
+        return [e for e in self._entities.values() if isinstance(e, DalionBinarySensor)]
+
+    @property
+    def illuminance_sensors(self) -> list[DalionIlluminanceSensor]:
+        """Light sensors."""
+        return [e for e in self._entities.values() if isinstance(e, DalionIlluminanceSensor)]
+
+    @property
+    def buttons(self) -> list[DalionButton]:
+        """Push button instances."""
+        return [e for e in self._entities.values() if isinstance(e, DalionButton)]
+
+    @property
+    def commanders(self) -> list[DalionCommander]:
+        """Commanders."""
+        return [e for e in self._entities.values() if isinstance(e, DalionCommander)]
 
     async def start(self) -> None:
         """Subscribe to the topics of the DALION."""
@@ -188,10 +229,12 @@ class Dalion:
         if not payload:
             # retained state deleted
             if self.states.pop(ref, None) is not None:
-                self._notify(DalionUpdate(UpdateType.REMOVED, ref))
+                self._removed(ref)
             return
         if ref.kind is EntityKind.BUTTON:
-            self._notify(DalionUpdate(UpdateType.EVENT, ref, parse_button_event(payload)))
+            event_type = parse_button_event(payload)
+            self._added(ref)
+            self._notify(DalionUpdate(UpdateType.EVENT, ref, event_type))
             return
 
         value: EntityValue
@@ -202,6 +245,7 @@ class Dalion:
         else:
             value = parse_on_off(payload)
         self.states[ref] = value
+        self._added(ref)
         self._notify(DalionUpdate(UpdateType.STATE, ref, value))
 
     def _discovery_config_ref(self, topic: str) -> EntityRef | None:
@@ -224,11 +268,28 @@ class Dalion:
         config = parse_entity_config(payload)
         if config is None:
             if self.configs.pop(ref, None) is not None:
-                self._notify(DalionUpdate(UpdateType.REMOVED, ref))
+                self._removed(ref)
             return
         self.configs[ref] = config
+        self._added(ref)
         self._notify(DalionUpdate(UpdateType.CONFIG, ref, config))
+
+    def _added(self, ref: EntityRef) -> None:
+        """Create the entity object at the first message of the entity."""
+        if ref not in self._entities:
+            entity = create_entity(self, ref)
+            self._entities[ref] = entity
+            self._notify(DalionUpdate(UpdateType.ADDED, ref, entity))
+
+    def _removed(self, ref: EntityRef) -> None:
+        """State or description deleted; the entity goes with both."""
+        self._notify(DalionUpdate(UpdateType.REMOVED, ref))
+        if ref not in self.states and ref not in self.configs:
+            self._entities.pop(ref, None)
 
     def _notify(self, update: DalionUpdate) -> None:
         for listener in list(self._listeners):
             listener(update)
+        entity = self._entities.get(update.ref) if update.ref is not None else None
+        if entity is not None:
+            entity.notify_listeners(update)

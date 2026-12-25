@@ -90,8 +90,9 @@ def test_capture_from_a_dalion_4() -> None:
     assert (config.min_mireds, config.max_mireds) == (166, 400)
     assert dalion.configs[commander(1)].name == "Commander 01"
 
-    # every message of the capture was understood
-    assert len(updates) == 295
+    # every message of the capture was understood, one object per entity
+    assert len([u for u in updates if u.type is not UpdateType.ADDED]) == 295
+    assert len([u for u in updates if u.type is UpdateType.ADDED]) == 193
     assert not [u for u in updates if u.type is UpdateType.REMOVED]
 
 
@@ -111,14 +112,21 @@ def test_dalion_integration_mode_reads_the_configs_under_the_base_topic() -> Non
 
     dalion.handle_message(f"{BASE}/config/commander9", b"")
     assert commander(9) not in dalion.configs
-    assert [u.type for u in updates] == [UpdateType.CONFIG, UpdateType.CONFIG, UpdateType.REMOVED]
+    assert [u.type for u in updates if u.type is not UpdateType.ADDED] == [
+        UpdateType.CONFIG,
+        UpdateType.CONFIG,
+        UpdateType.REMOVED,
+    ]
 
 
 def test_button_events_are_not_states() -> None:
     dalion, _, updates = make_dalion()
     ref = EntityRef(EntityKind.BUTTON, 1, 8, 1)
     dalion.handle_message(ref.state_topic(BASE), b'{"event_type":"short_press"}')
-    assert updates == [DalionUpdate(UpdateType.EVENT, ref, "short_press")]
+    assert [(u.type, u.value) for u in updates] == [
+        (UpdateType.ADDED, dalion.get(ref)),
+        (UpdateType.EVENT, "short_press"),
+    ]
     assert ref not in dalion.states
 
 
@@ -131,6 +139,7 @@ def test_removed_state_and_config() -> None:
     dalion.handle_message(f"{BASE}/c4/lamp/0/state", b"")
     dalion.handle_message("homeassistant/light/dalion_1241000009/c4_lamp0/config", b"")
     assert [u.type for u in updates] == [
+        UpdateType.ADDED,
         UpdateType.STATE,
         UpdateType.CONFIG,
         UpdateType.REMOVED,
